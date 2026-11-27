@@ -211,12 +211,13 @@
     }
     .toggle:hover { transform: scale(1.05); background: ${config.accentHover}; }
     .window {
-      position: fixed; bottom: 20px; right: 20px; width: 560px; max-width: calc(100vw - 40px); height: min(860px, calc(100vh - 40px));
+      position: fixed; bottom: 20px; right: 20px; width: 420px; max-width: calc(100vw - 40px); height: min(720px, calc(100vh - 40px), 82vh);
+      height: min(720px, calc(100dvh - 40px), 82dvh);
       background: #fff; border-radius: 16px; box-shadow: 0 18px 40px rgba(0,0,0,.18); display: flex;
       flex-direction: column; overflow: hidden; z-index: 999999; transition: opacity .25s ease, transform .25s ease;
     }
     .window.hidden { opacity: 0; pointer-events: none; transform: translateY(16px); }
-    .header { background: ${config.primaryColor}; color: #fff; min-height: 94px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; }
+    .header { background: ${config.primaryColor}; color: #fff; min-height: 82px; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; }
     .header-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .header-avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; }
     .header-avatar svg { width: 24px; height: 24px; display: block; }
@@ -227,7 +228,7 @@
     .close-btn:hover { color: #fff; }
     .section-progress {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
-      padding: 10px 16px 8px; background: #fff; border-bottom: 1px solid #F0E4D8;
+      padding: 8px 14px 6px; background: #fff; border-bottom: 1px solid #F0E4D8;
     }
     .section-progress-item {
       min-width: 0; display: grid; justify-items: center; gap: 5px;
@@ -241,7 +242,7 @@
     .section-progress-item.complete { color: #75675F; }
     .section-progress-item.complete::before { background: #D8B7A5; }
     .section-progress-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .body { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; background: #fff; }
+    .body { flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: #fff; }
     .body { scrollbar-color: #D8B7A5 #fff; scrollbar-width: thin; }
     .body::-webkit-scrollbar { width: 8px; }
     .body::-webkit-scrollbar-track { background: #fff; }
@@ -318,11 +319,12 @@
     @keyframes blink { 0%, 80%, 100% { opacity: .3; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.1); } }
     @media (max-width: 640px) {
       .window {
-        bottom: 12px; right: 12px; width: calc(100vw - 24px); max-width: none;
-        height: calc(100vh - 24px); border-radius: 14px;
+        bottom: 12px; right: 12px; width: calc(100% - 24px); max-width: none;
+        height: min(680px, calc(100vh - 24px), 82vh); border-radius: 14px;
+        height: min(680px, calc(100dvh - 24px), 82dvh);
       }
       .toggle { bottom: 16px; right: 16px; }
-      .header { min-height: 78px; padding: 12px 14px; }
+      .header { min-height: 72px; padding: 10px 14px; }
       .section-progress { padding-inline: 10px; }
       .body { padding: 12px; }
     }
