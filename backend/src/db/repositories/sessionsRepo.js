@@ -24,6 +24,7 @@ async function updateFields(sessionId, fields) {
     categoryId: 'category_id', subcategoryId: 'subcategory_id', serviceSectorId: 'service_sector_id',
     categoryIds: 'category_ids', subcategoryIds: 'subcategory_ids', serviceSectorIds: 'service_sector_ids',
     configurationIds: 'configuration_ids', configurationValues: 'configuration_values',
+    constructionStatusIds: 'construction_status',
     propertyFor: 'property_for', constructionStatus: 'construction_status',
     minBudget: 'min_budget', maxBudget: 'max_budget',
     state: 'state', leadGenerated: 'lead_generated', leadStatus: 'lead_status', isFocus: 'is_focus',
@@ -36,7 +37,7 @@ async function updateFields(sessionId, fields) {
     if (fields[key] !== undefined) {
       cols.push(`${col} = :${key}`);
       params[key] = key === 'categoryIds' || key === 'subcategoryIds' || key === 'serviceSectorIds'
-        || key === 'configurationIds' || key === 'configurationValues'
+        || key === 'configurationIds' || key === 'configurationValues' || key === 'constructionStatusIds'
         ? JSON.stringify(fields[key])
         : fields[key];
     }

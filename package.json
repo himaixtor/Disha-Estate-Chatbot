@@ -9,6 +9,7 @@
     "dev:backend": "npm run dev --prefix backend",
     "dev:admin": "npm run dev --prefix chatbot-admin",
     "dev:widget": "serve chatbot -l 5500",
+    "build": "node scripts/build.js",
     "kill": "node scripts/kill.js"
   },
   "devDependencies": {

@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS chatbot_sessions (
   configuration_ids JSON NULL,
   configuration_values JSON NULL,
   property_for VARCHAR(20) NULL,
-  construction_status VARCHAR(30) NULL,
+  construction_status TEXT NULL,
   min_budget DECIMAL(15,2) NULL,
   max_budget DECIMAL(15,2) NULL,
   state ENUM(

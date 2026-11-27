@@ -38,7 +38,12 @@ function buildResultParams({
   if (configurations.length) params.set('bhk', configurations.join(','));
   if (localities.length) params.set('localities', localities.join(','));
   if (propertyFor) params.set('property_for', propertyFor.toLowerCase());
-  if (constructionStatus) params.set('construction_status', constructionStatus.toLowerCase().replace(/\s+/g, '_'));
+  const constructionStatuses = uniqueValues(constructionStatus);
+  if (constructionStatuses.length) {
+    params.set('construction_status', constructionStatuses
+      .map((value) => value.toLowerCase().replace(/\s+/g, '_'))
+      .join(','));
+  }
   if (minBudget != null) params.set('min_price', formatPropertyPrice(minBudget));
   if (maxBudget != null) params.set('max_price', formatPropertyPrice(maxBudget));
   return params;

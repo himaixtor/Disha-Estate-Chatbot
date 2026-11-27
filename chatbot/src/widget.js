@@ -14,6 +14,15 @@
 
   const scriptTag = document.currentScript;
   const NAME_MAX_LENGTH = 50; // must match backend nameValidationService
+  const BUDGET_OPTIONS = [
+    [10, '10 Lakh'], [20, '20 Lakh'], [30, '30 Lakh'], [40, '40 Lakh'], [50, '50 Lakh'],
+    [60, '60 Lakh'], [70, '70 Lakh'], [80, '80 Lakh'], [90, '90 Lakh'], [100, '1 Cr'],
+    [150, '1.5 Cr'], [200, '2 Cr'], [250, '2.5 Cr'], [300, '3 Cr'], [350, '3.5 Cr'],
+    [400, '4 Cr'], [450, '4.5 Cr'], [500, '5 Cr'], [550, '5.5 Cr'], [600, '6 Cr'],
+    [650, '6.5 Cr'], [700, '7 Cr'], [750, '7.5 Cr'], [800, '8 Cr'], [850, '8.5 Cr'],
+    [900, '9 Cr'], [950, '9.5 Cr'], [1000, '10 Cr'], [1500, '15 Cr'], [2000, '20 Cr'],
+    [2500, '25+ Cr'],
+  ];
 
   const DEFAULTS = {
     apiBase: 'https://chat.dishaestate.com/api/v1',
@@ -202,12 +211,12 @@
     }
     .toggle:hover { transform: scale(1.05); background: ${config.accentHover}; }
     .window {
-      position: fixed; bottom: 96px; right: 24px; width: 380px; max-width: calc(100vw - 48px); height: 560px;
+      position: fixed; bottom: 20px; right: 20px; width: 560px; max-width: calc(100vw - 40px); height: min(860px, calc(100vh - 40px));
       background: #fff; border-radius: 16px; box-shadow: 0 18px 40px rgba(0,0,0,.18); display: flex;
       flex-direction: column; overflow: hidden; z-index: 999999; transition: opacity .25s ease, transform .25s ease;
     }
     .window.hidden { opacity: 0; pointer-events: none; transform: translateY(16px); }
-    .header { background: ${config.primaryColor}; color: #fff; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; }
+    .header { background: ${config.primaryColor}; color: #fff; min-height: 94px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; }
     .header-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .header-avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; }
     .header-avatar svg { width: 24px; height: 24px; display: block; }
@@ -216,6 +225,22 @@
     .header-actions { display: flex; align-items: center; gap: 10px; }
     .close-btn { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; background: transparent; border: none; color: rgba(255,255,255,.72); cursor: pointer; font-size: 1.6rem; line-height: 1; }
     .close-btn:hover { color: #fff; }
+    .section-progress {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+      padding: 10px 16px 8px; background: #fff; border-bottom: 1px solid #F0E4D8;
+    }
+    .section-progress-item {
+      min-width: 0; display: grid; justify-items: center; gap: 5px;
+      color: #A79990; font-size: .66rem; font-weight: 600; text-align: center;
+    }
+    .section-progress-item::before {
+      content: ''; width: 100%; height: 4px; border-radius: 999px; background: #E9DED4;
+    }
+    .section-progress-item.active { color: ${config.accentColor}; }
+    .section-progress-item.active::before { background: ${config.accentColor}; }
+    .section-progress-item.complete { color: #75675F; }
+    .section-progress-item.complete::before { background: #D8B7A5; }
+    .section-progress-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .body { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; background: #fff; }
     .body { scrollbar-color: #D8B7A5 #fff; scrollbar-width: thin; }
     .body::-webkit-scrollbar { width: 8px; }
@@ -276,8 +301,8 @@
     .budget-form { display: grid; gap: 10px; width: 100%; }
     .budget-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .budget-field { display: grid; gap: 5px; color: #75675F; font-size: .75rem; }
-    .budget-field input { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 10px; border: 1px solid #E8D9C9; border-radius: 9px; color: #241C18; font-size: .85rem; outline: 0; }
-    .budget-field input:focus { border-color: ${config.accentColor}; }
+    .budget-field select { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 10px; border: 1px solid #E8D9C9; border-radius: 9px; color: #241C18; font-size: .85rem; outline: 0; background: #fff; cursor: pointer; }
+    .budget-field select:focus { border-color: ${config.accentColor}; }
     .budget-error { color: #B10E16; font-size: .75rem; }
     .budget-actions { display: flex; gap: 8px; }
     .otp-inputs { display: flex; flex: 1; min-width: 0; justify-content: center; gap: 8px; }
@@ -291,6 +316,16 @@
     .typing span:nth-child(2) { animation-delay: .2s; }
     .typing span:nth-child(3) { animation-delay: .4s; }
     @keyframes blink { 0%, 80%, 100% { opacity: .3; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.1); } }
+    @media (max-width: 640px) {
+      .window {
+        bottom: 12px; right: 12px; width: calc(100vw - 24px); max-width: none;
+        height: calc(100vh - 24px); border-radius: 14px;
+      }
+      .toggle { bottom: 16px; right: 16px; }
+      .header { min-height: 78px; padding: 12px 14px; }
+      .section-progress { padding-inline: 10px; }
+      .body { padding: 12px; }
+    }
   `;
 
   const MARKUP = `
@@ -312,6 +347,12 @@
           <button class="close-btn" id="closeBtn">&times;</button>
         </div>
       </header>
+      <nav class="section-progress" id="sectionProgress" aria-label="Property search progress">
+        <div class="section-progress-item" data-section="verification"><span class="section-progress-label">Verification</span></div>
+        <div class="section-progress-item" data-section="property"><span class="section-progress-label">Property</span></div>
+        <div class="section-progress-item" data-section="details"><span class="section-progress-label">Details</span></div>
+        <div class="section-progress-item" data-section="location"><span class="section-progress-label">Location</span></div>
+      </nav>
       <div class="body" id="body"></div>
       <form class="footer" id="form">
         <select id="country" class="hidden" aria-label="Country code">
@@ -332,6 +373,7 @@
         toggle: this.shadow.getElementById('toggle'),
         window: this.shadow.getElementById('window'),
         close: this.shadow.getElementById('closeBtn'),
+        sectionProgress: this.shadow.getElementById('sectionProgress'),
         body: this.shadow.getElementById('body'),
         country: this.shadow.getElementById('country'),
         otpInputs: this.shadow.getElementById('otpInputs'),
@@ -344,6 +386,29 @@
       this._pendingLocationSectorIds = [];
       this.mode = 'text'; // 'text' | 'options' | 'locked'
       this._bind();
+    }
+
+    _updateProgress(state) {
+      const verificationStates = new Set([
+        'COLLECT_NAME', 'VERIFY_NAME', 'COLLECT_MOBILE', 'SEND_OTP', 'VERIFY_OTP',
+      ]);
+      const propertyStates = new Set([
+        'PROPERTY_CATEGORY', 'PROPERTY_FOR',
+      ]);
+      const detailsStates = new Set([
+        'CONSTRUCTION_STATUS', 'BUDGET', 'PROPERTY_SUBCATEGORY', 'PROPERTY_CONFIGURATION',
+      ]);
+      let activeSection = 'verification';
+      if (detailsStates.has(state)) activeSection = 'details';
+      else if (propertyStates.has(state)) activeSection = 'property';
+      else if (!verificationStates.has(state)) activeSection = 'location';
+
+      const sectionOrder = ['verification', 'property', 'details', 'location'];
+      const activeIndex = sectionOrder.indexOf(activeSection);
+      this.el.sectionProgress.querySelectorAll('.section-progress-item').forEach((item, index) => {
+        item.classList.toggle('active', index === activeIndex);
+        item.classList.toggle('complete', index < activeIndex);
+      });
     }
 
     _bind() {
@@ -867,37 +932,60 @@
 
       const fields = document.createElement('div');
       fields.className = 'budget-fields';
+      const createBudgetSelect = (name, ariaLabel, placeholder, initialBudget) => {
+        const select = document.createElement('select');
+        select.name = name;
+        select.setAttribute('aria-label', ariaLabel);
+        select.required = true;
+
+        const emptyOption = document.createElement('option');
+        emptyOption.value = '';
+        emptyOption.textContent = placeholder;
+        select.appendChild(emptyOption);
+        BUDGET_OPTIONS.forEach(([lakh, label]) => {
+          const option = document.createElement('option');
+          option.value = String(lakh);
+          option.textContent = label;
+          select.appendChild(option);
+        });
+
+        if (initialBudget != null) select.value = String(Number(initialBudget) / 100000);
+        return select;
+      };
+
       const minField = document.createElement('label');
       minField.className = 'budget-field';
-      minField.textContent = 'Minimum budget (₹)';
-      const minInput = document.createElement('input');
-      minInput.type = 'number';
-      minInput.name = 'minBudget';
-      minInput.min = '0.01';
-      minInput.step = '0.01';
-      minInput.required = true;
-      minInput.inputMode = 'decimal';
-      if (session.minBudget != null) minInput.value = session.minBudget;
-      minField.appendChild(minInput);
+      const minSelect = createBudgetSelect('minBudget', 'Min budget', 'Min', session.minBudget);
+      minField.append('Minimum budget', minSelect);
 
       const maxField = document.createElement('label');
       maxField.className = 'budget-field';
-      maxField.textContent = 'Maximum budget (₹)';
-      const maxInput = document.createElement('input');
-      maxInput.type = 'number';
-      maxInput.name = 'maxBudget';
-      maxInput.min = '0.01';
-      maxInput.step = '0.01';
-      maxInput.required = true;
-      maxInput.inputMode = 'decimal';
-      if (session.maxBudget != null) maxInput.value = session.maxBudget;
-      maxField.appendChild(maxInput);
+      const maxSelect = createBudgetSelect('maxBudget', 'Max budget', 'Max', session.maxBudget);
+      maxField.append('Maximum budget', maxSelect);
       fields.append(minField, maxField);
 
       const error = document.createElement('div');
       error.className = 'budget-error';
       error.setAttribute('role', 'alert');
       error.hidden = true;
+      const rangeErrorMessage = 'Maximum budget must be greater than or equal to minimum budget.';
+      const validateBudgetRange = () => {
+        const minBudget = Number(minSelect.value);
+        const maxBudget = Number(maxSelect.value);
+        const invalidRange = minBudget > 0 && maxBudget > 0 && maxBudget < minBudget;
+        maxSelect.setCustomValidity(invalidRange ? rangeErrorMessage : '');
+        if (invalidRange) {
+          maxSelect.setAttribute('aria-invalid', 'true');
+          error.textContent = rangeErrorMessage;
+          error.hidden = false;
+        } else {
+          maxSelect.removeAttribute('aria-invalid');
+          if (error.textContent === rangeErrorMessage) error.hidden = true;
+        }
+      };
+      minSelect.addEventListener('change', validateBudgetRange);
+      maxSelect.addEventListener('change', validateBudgetRange);
+      validateBudgetRange();
 
       const actions = document.createElement('div');
       actions.className = 'budget-actions';
@@ -919,17 +1007,17 @@
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const minBudget = minInput.valueAsNumber;
-        const maxBudget = maxInput.valueAsNumber;
+        const minBudget = Number(minSelect.value) * 100000;
+        const maxBudget = Number(maxSelect.value) * 100000;
         if (!Number.isFinite(minBudget) || minBudget <= 0 || !Number.isFinite(maxBudget) || maxBudget <= 0) {
           error.textContent = 'Enter positive numbers for both budget amounts.';
           error.hidden = false;
           return;
         }
         if (maxBudget < minBudget) {
-          error.textContent = 'Maximum budget must be greater than or equal to minimum budget.';
+          error.textContent = rangeErrorMessage;
           error.hidden = false;
-          maxInput.focus();
+          maxSelect.focus();
           return;
         }
 
@@ -941,7 +1029,7 @@
             body: { minBudget, maxBudget },
           });
           form.remove();
-          this._addMessage(`₹${minBudget} - ₹${maxBudget}`, 'user');
+          this._addMessage(`${minSelect.selectedOptions[0].textContent} - ${maxSelect.selectedOptions[0].textContent}`, 'user');
           await this._handleReply(data);
         } catch (err) {
           submit.disabled = false;
@@ -952,7 +1040,7 @@
 
       this.el.body.appendChild(form);
       this.el.body.scrollTop = this.el.body.scrollHeight;
-      minInput.focus();
+      minSelect.focus();
     }
 
     // Rebuilds a chat started within the last 24h (cookie) — history plus the
@@ -1084,6 +1172,7 @@
       this.el.body.querySelectorAll('.options').forEach((el) => el.remove());
       this.el.body.querySelectorAll('.budget-form').forEach((el) => el.remove());
       this._lastKnownState = data.session.state;
+      this._updateProgress(data.session.state);
       if (!silent) {
         await this._typingDelay(350);
         this._addMessage(data.reply.text, 'bot');
@@ -1114,13 +1203,18 @@
         case 'PROPERTY_FOR':
         case 'CONSTRUCTION_STATUS':
         case 'PROPERTY_SUBCATEGORY':
-          if (data.session.state === 'PROPERTY_FOR' || data.session.state === 'CONSTRUCTION_STATUS') {
+          if (data.session.state === 'PROPERTY_FOR') {
             this._setInputMode({ hidden: true });
-            this._addOptions(data.reply.options, (option) => (
-              data.session.state === 'PROPERTY_FOR'
-                ? this._selectPropertyFor(option)
-                : this._selectConstructionStatus(option)
-            ), { withBack: true });
+            this._addOptions(data.reply.options, (option) => this._selectPropertyFor(option), { withBack: true });
+            break;
+          }
+          if (data.session.state === 'CONSTRUCTION_STATUS') {
+            this._setInputMode({ hidden: true });
+            this._addOptions(data.reply.options, (options) => this._selectConstructionStatus(options), {
+              withBack: true,
+              multiple: true,
+              selectedIds: data.session.constructionStatusIds,
+            });
             break;
           }
           this._setInputMode({ hidden: true });
@@ -1189,12 +1283,12 @@
       }
     }
 
-    async _selectConstructionStatus(option) {
+    async _selectConstructionStatus(options) {
       try {
         await this._typingDelay(300);
         await this._handleReply(await this._api(`/chat/session/${this.sessionId}/construction-status`, {
           method: 'POST',
-          body: { constructionStatus: option.id },
+          body: { constructionStatuses: options.map((option) => option.id) },
         }));
       } catch (err) {
         this._showApiRecovery(err.message);

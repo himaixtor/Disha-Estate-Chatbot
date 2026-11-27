@@ -44,11 +44,11 @@ const BACK_MAP = {
   [STATES.COLLECT_MOBILE]: STATES.COLLECT_NAME,
   [STATES.VERIFY_OTP]: STATES.COLLECT_MOBILE,
   [STATES.PROPERTY_FOR]: STATES.PROPERTY_CATEGORY,
-  [STATES.CONSTRUCTION_STATUS]: STATES.PROPERTY_FOR,
-  [STATES.BUDGET]: STATES.CONSTRUCTION_STATUS,
-  [STATES.PROPERTY_SUBCATEGORY]: STATES.BUDGET,
+  [STATES.PROPERTY_SUBCATEGORY]: STATES.PROPERTY_FOR,
   [STATES.PROPERTY_CONFIGURATION]: STATES.PROPERTY_SUBCATEGORY,
-  [STATES.LOCATION]: STATES.PROPERTY_CONFIGURATION,
+  [STATES.CONSTRUCTION_STATUS]: STATES.PROPERTY_CONFIGURATION,
+  [STATES.BUDGET]: STATES.CONSTRUCTION_STATUS,
+  [STATES.LOCATION]: STATES.BUDGET,
   [STATES.LOCATION_UNSERVICEABLE]: STATES.LOCATION,
   [STATES.NO_MATCH]: STATES.PROPERTY_CATEGORY,
   [STATES.SHOW_RESULTS]: STATES.LOCATION, // "Back to previous menu" after the results link
@@ -106,7 +106,7 @@ async function belongsToSelectedCategory(category, selectedCategoryIds) {
 function selectedStrings(value) {
   let values = value;
   if (typeof values === 'string') {
-    try { values = JSON.parse(values); } catch (_err) { values = null; }
+    try { values = JSON.parse(values); } catch (_err) { values = [value]; }
   }
   if (!Array.isArray(values)) return [];
   return [...new Set(values.map((item) => String(item || '').trim()).filter(Boolean))];
@@ -246,7 +246,7 @@ async function currentPrompt(session) {
           configuration: configurations,
           location: sectors.map((sector) => sector.slug),
           propertyFor: session.property_for,
-          constructionStatus: session.construction_status,
+          constructionStatus: selectedStrings(session.construction_status),
           minBudget: session.min_budget,
           maxBudget: session.max_budget,
         })
@@ -448,25 +448,16 @@ async function selectCategory(sessionId, rawCategoryIds) {
   await sessionsRepo.updateFields(sessionId, {
     categoryId: categoryIds[0], categoryIds, subcategoryId: null, subcategoryIds: [],
     configurationIds: [], configurationValues: [], state: STATES.PROPERTY_SUBCATEGORY,
-    propertyFor: null, constructionStatus: null,
+    propertyFor: null, constructionStatusIds: [],
     minBudget: null, maxBudget: null,
   });
 
-  const requiresFilters = needsResidentialFilters(categories);
-  const state = requiresFilters ? STATES.PROPERTY_FOR : STATES.PROPERTY_SUBCATEGORY;
-  await sessionsRepo.updateFields(sessionId, { state });
-  const text = requiresFilters
-    ? 'Are you looking to rent or buy?'
-    : categoryIds.length === 1
-      ? `Please select a ${categories[0].name} option:`
-      : 'Please select one or more property options:';
+  await sessionsRepo.updateFields(sessionId, { state: STATES.PROPERTY_FOR });
+  const text = 'Are you looking to rent or buy?';
   await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
   return {
     session: await reload(sessionId),
-    reply: {
-      text,
-      options: requiresFilters ? PROPERTY_FOR_OPTIONS : (await subcategoryPrompt(categoryIds)).options,
-    },
+    reply: { text, options: PROPERTY_FOR_OPTIONS },
   };
 }
 
@@ -480,27 +471,48 @@ async function selectPropertyFor(sessionId, propertyFor) {
   }
 
   await messagesRepo.add({ sessionId, responseType: 'user', messageText: propertyFor });
-  const text = 'What is the construction status you prefer?';
-  await sessionsRepo.updateFields(sessionId, { propertyFor, state: STATES.CONSTRUCTION_STATUS });
+  const categoryIds = selectedIds(session.category_ids, session.category_id);
+  const prompt = await subcategoryPrompt(categoryIds);
+  if (prompt.options.length) {
+    await sessionsRepo.updateFields(sessionId, { propertyFor, state: STATES.PROPERTY_SUBCATEGORY });
+  } else {
+    const options = await getConfigurationOptions(categoryIds);
+    await sessionsRepo.updateFields(sessionId, {
+      propertyFor,
+      state: options.length ? STATES.PROPERTY_CONFIGURATION : STATES.CONSTRUCTION_STATUS,
+    });
+  }
+  const options = prompt.options.length
+    ? prompt.options
+    : await getConfigurationOptions(categoryIds);
+  const text = prompt.options.length
+    ? prompt.text
+    : options.length
+      ? 'Please select your property configuration:'
+      : 'What is the construction status you prefer?';
   await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
   return {
     session: await reload(sessionId),
-    reply: { text, options: CONSTRUCTION_STATUS_OPTIONS },
+    reply: {
+      text,
+      options: prompt.options.length ? options : (options.length ? options : CONSTRUCTION_STATUS_OPTIONS),
+    },
   };
 }
 
-async function selectConstructionStatus(sessionId, constructionStatus) {
+async function selectConstructionStatus(sessionId, rawConstructionStatuses) {
   const session = await sessionsRepo.findById(sessionId);
   if (!session) throw new ApiError(404, 'SESSION_NOT_FOUND', 'This chat session no longer exists.');
   assertState(session, STATES.CONSTRUCTION_STATUS);
   assertVerified(session);
-  if (!CONSTRUCTION_STATUS_OPTIONS.some((option) => option.id === constructionStatus)) {
-    throw new ApiError(400, 'INVALID_CONSTRUCTION_STATUS', 'Please select a listed construction status.');
+  const statuses = Array.isArray(rawConstructionStatuses) ? [...new Set(rawConstructionStatuses)] : [];
+  if (!statuses.length || statuses.some((status) => !CONSTRUCTION_STATUS_OPTIONS.some((option) => option.id === status))) {
+    throw new ApiError(400, 'INVALID_CONSTRUCTION_STATUS', 'Please select at least one listed construction status.');
   }
 
-  await messagesRepo.add({ sessionId, responseType: 'user', messageText: constructionStatus });
+  await messagesRepo.add({ sessionId, responseType: 'user', messageText: statuses.join(', ') });
   const text = 'What is your budget range in Indian rupees?';
-  await sessionsRepo.updateFields(sessionId, { constructionStatus, state: STATES.BUDGET });
+  await sessionsRepo.updateFields(sessionId, { constructionStatusIds: statuses, state: STATES.BUDGET });
   await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
   return { session: await reload(sessionId), reply: { text, options: null } };
 }
@@ -519,13 +531,12 @@ async function submitBudget(sessionId, minBudget, maxBudget) {
 
   const budgetText = `₹${minBudget} - ₹${maxBudget}`;
   await messagesRepo.add({ sessionId, responseType: 'user', messageText: budgetText });
-  const categoryIds = selectedIds(session.category_ids, session.category_id);
-  const prompt = await subcategoryPrompt(categoryIds);
   await sessionsRepo.updateFields(sessionId, {
-    minBudget, maxBudget, state: STATES.PROPERTY_SUBCATEGORY,
+    minBudget, maxBudget, state: STATES.LOCATION,
   });
-  await messagesRepo.add({ sessionId, responseType: 'bot', messageText: prompt.text });
-  return { session: await reload(sessionId), reply: prompt };
+  const text = 'Which preferred location or locality are you targeting?';
+  await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
+  return { session: await reload(sessionId), reply: { text, options: await locationOptions() } };
 }
 
 async function selectSubcategory(sessionId, rawSubcategoryIds) {
@@ -551,15 +562,15 @@ async function selectSubcategory(sessionId, rawSubcategoryIds) {
   });
 
   const options = await getConfigurationOptions(categoryIds);
-  const state = options.length ? STATES.PROPERTY_CONFIGURATION : STATES.LOCATION;
+  const state = options.length ? STATES.PROPERTY_CONFIGURATION : STATES.CONSTRUCTION_STATUS;
   await sessionsRepo.updateFields(sessionId, { state });
   const text = options.length
     ? 'Please select your property configuration:'
-    : 'Which preferred location or locality are you targeting?';
+    : 'What is the construction status you prefer?';
   await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
   return {
     session: await reload(sessionId),
-    reply: { text, options: options.length ? options : await locationOptions() },
+    reply: { text, options: options.length ? options : CONSTRUCTION_STATUS_OPTIONS },
   };
 }
 
@@ -585,14 +596,14 @@ async function selectConfiguration(sessionId, rawConfigurationIds) {
   await sessionsRepo.updateFields(sessionId, {
     configurationIds: selectedConfigurationIds,
     configurationValues,
-    state: STATES.LOCATION,
+    state: STATES.CONSTRUCTION_STATUS,
   });
 
-  const text = 'Which preferred location or locality are you targeting?';
+  const text = 'What is the construction status you prefer?';
   await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
   return {
     session: await reload(sessionId),
-    reply: { text, options: await locationOptions() },
+    reply: { text, options: CONSTRUCTION_STATUS_OPTIONS },
   };
 }
 
@@ -673,7 +684,7 @@ async function matchInventory(sessionId) {
     configuration: configurations,
     location: selectedSectors.map((sector) => sector.slug),
     propertyFor: session.property_for,
-    constructionStatus: session.construction_status,
+    constructionStatus: selectedStrings(session.construction_status),
     minBudget: session.min_budget,
     maxBudget: session.max_budget,
   });
@@ -705,15 +716,16 @@ async function goBack(sessionId) {
 
   let previous = BACK_MAP[session.state];
   if (session.state === STATES.PROPERTY_SUBCATEGORY) {
-    const categoryIds = selectedIds(session.category_ids, session.category_id);
-    const categories = await Promise.all(categoryIds.map((id) => categoriesRepo.findById(id)));
-    previous = needsResidentialFilters(categories) ? STATES.BUDGET : STATES.PROPERTY_CATEGORY;
+    previous = STATES.PROPERTY_FOR;
   }
-  if (session.state === STATES.LOCATION) {
+  if (session.state === STATES.CONSTRUCTION_STATUS) {
     const categoryIds = selectedIds(session.category_ids, session.category_id);
     previous = (await getConfigurationOptions(categoryIds)).length
       ? STATES.PROPERTY_CONFIGURATION
       : STATES.PROPERTY_SUBCATEGORY;
+  }
+  if (session.state === STATES.LOCATION) {
+    previous = STATES.BUDGET;
   }
   if (!previous) {
     const text = "You can't go back from this step.";
@@ -780,7 +792,7 @@ async function mainMenu(sessionId) {
   await sessionsRepo.updateFields(sessionId, {
     categoryId: null, categoryIds: [], subcategoryId: null, subcategoryIds: [],
     configurationIds: [], configurationValues: [],
-    propertyFor: null, constructionStatus: null,
+    propertyFor: null, constructionStatusIds: [],
     minBudget: null, maxBudget: null,
     serviceSectorId: null, serviceSectorIds: [], state: STATES.PROPERTY_CATEGORY,
   });

@@ -26,6 +26,7 @@ function serializeSession(session) {
     configurationValues: parseStringArray(session.configuration_values),
     propertyFor: session.property_for,
     constructionStatus: session.construction_status,
+    constructionStatusIds: parseStringArray(session.construction_status),
     minBudget: session.min_budget == null ? null : Number(session.min_budget),
     maxBudget: session.max_budget == null ? null : Number(session.max_budget),
     serviceSectorId: session.service_sector_id,
@@ -36,7 +37,7 @@ function serializeSession(session) {
 
 function parseStringArray(value) {
   if (typeof value === 'string') {
-    try { value = JSON.parse(value); } catch (_err) { value = null; }
+    try { value = JSON.parse(value); } catch (_err) { value = [value]; }
   }
   return Array.isArray(value) ? [...new Set(value.map(String).filter(Boolean))] : [];
 }
@@ -111,7 +112,8 @@ const selectPropertyFor = asyncHandler(async (req, res) => {
 });
 
 const selectConstructionStatus = asyncHandler(async (req, res) => {
-  const { session, reply } = await workflow.selectConstructionStatus(req.params.id, req.body.constructionStatus);
+  const statuses = req.body.constructionStatuses || req.body.constructionStatus;
+  const { session, reply } = await workflow.selectConstructionStatus(req.params.id, Array.isArray(statuses) ? statuses : [statuses]);
   ok(res, { session: serializeSession(session), reply });
 });
 

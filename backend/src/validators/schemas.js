@@ -62,8 +62,9 @@ const chatCategory = z.object({
 }).refine((body) => body.categoryId !== undefined || body.categoryIds !== undefined);
 const chatPropertyFor = z.object({ propertyFor: z.enum(['Rent', 'Buy']) });
 const chatConstructionStatus = z.object({
-  constructionStatus: z.enum(['Ready to move', 'Under construction']),
-});
+  constructionStatus: z.array(z.enum(['Ready to move', 'Under construction'])).min(1).max(2).optional(),
+  constructionStatuses: z.array(z.enum(['Ready to move', 'Under construction'])).min(1).max(2).optional(),
+}).refine((body) => body.constructionStatus !== undefined || body.constructionStatuses !== undefined);
 const chatBudget = z.object({
   minBudget: z.number().finite().positive(),
   maxBudget: z.number().finite().positive(),

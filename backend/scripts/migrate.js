@@ -27,7 +27,7 @@ const COLUMN_UPGRADES = [
   ['chatbot_sessions', 'configuration_ids', 'ADD COLUMN configuration_ids JSON NULL AFTER service_sector_ids'],
   ['chatbot_sessions', 'configuration_values', 'ADD COLUMN configuration_values JSON NULL AFTER configuration_ids'],
   ['chatbot_sessions', 'property_for', 'ADD COLUMN property_for VARCHAR(20) NULL AFTER configuration_values'],
-  ['chatbot_sessions', 'construction_status', 'ADD COLUMN construction_status VARCHAR(30) NULL AFTER property_for'],
+  ['chatbot_sessions', 'construction_status', 'ADD COLUMN construction_status TEXT NULL AFTER property_for'],
   ['chatbot_sessions', 'min_budget', 'ADD COLUMN min_budget DECIMAL(15,2) NULL AFTER construction_status'],
   ['chatbot_sessions', 'max_budget', 'ADD COLUMN max_budget DECIMAL(15,2) NULL AFTER min_budget'],
 ];
@@ -68,6 +68,19 @@ async function applyColumnUpgrades(conn) {
     console.log(`  + ${table}.${column}`);
     await conn.query(`ALTER TABLE ${table} ${clause}`);
   }
+}
+
+async function applyConstructionStatusUpgrade(conn) {
+  if (!(await tableExists(conn, 'chatbot_sessions'))) return;
+  if (!(await columnExists(conn, 'chatbot_sessions', 'construction_status'))) return;
+  const [rows] = await conn.query(
+    `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'chatbot_sessions' AND COLUMN_NAME = 'construction_status' LIMIT 1`
+  );
+  if (!rows.length) return;
+  if (String(rows[0].COLUMN_TYPE).toLowerCase() === 'text') return;
+  console.log('  ~ chatbot_sessions.construction_status: expanding to TEXT for multiple selections');
+  await conn.query('ALTER TABLE chatbot_sessions MODIFY COLUMN construction_status TEXT NULL');
 }
 
 async function applyChatSessionStateUpgrade(conn) {
@@ -257,6 +270,8 @@ async function main() {
 
   console.log('Checking for column upgrades on existing tables ...');
   await applyColumnUpgrades(conn);
+  console.log('Expanding multi-select construction status storage ...');
+  await applyConstructionStatusUpgrade(conn);
   console.log('Checking for chat session state upgrades ...');
   await applyChatSessionStateUpgrade(conn);
   console.log('Renaming service-sector area_code to slug ...');
