@@ -100,6 +100,27 @@ test('formats budgets below one crore in lakhs and larger budgets in crores', ()
   assert.equal(params.get('max_price'), '1.00 Cr');
 });
 
+test('omits the maximum price for an open-ended rent budget', () => {
+  const params = buildResultParams({
+    propertyFor: 'Rent',
+    minBudget: 300000,
+    maxBudget: null,
+  });
+  assert.equal(params.get('min_price'), '3.00 Lac');
+  assert.equal(params.has('max_price'), false);
+});
+
+test('includes commercial office area and furnishing filters', () => {
+  const params = buildResultParams({
+    propertyFor: 'Rent',
+    officeAreaSqft: 1250,
+    furnishing: 'Furnished',
+  });
+  assert.equal(params.get('property_for'), 'rent');
+  assert.equal(params.get('office_area_sqft'), '1250');
+  assert.equal(params.get('furnishing'), 'furnished');
+});
+
 test('extracts display-safe property fields and featured image URLs', () => {
   const properties = extractProperties({ data: [{
     id: 42,

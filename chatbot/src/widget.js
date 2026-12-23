@@ -14,7 +14,7 @@
 
   const scriptTag = document.currentScript;
   const NAME_MAX_LENGTH = 50; // must match backend nameValidationService
-  const BUDGET_OPTIONS = [
+  const BUY_BUDGET_OPTIONS = [
     [10, '10 Lakh'], [20, '20 Lakh'], [30, '30 Lakh'], [40, '40 Lakh'], [50, '50 Lakh'],
     [60, '60 Lakh'], [70, '70 Lakh'], [80, '80 Lakh'], [90, '90 Lakh'], [100, '1 Cr'],
     [150, '1.5 Cr'], [200, '2 Cr'], [250, '2.5 Cr'], [300, '3 Cr'], [350, '3.5 Cr'],
@@ -22,6 +22,20 @@
     [650, '6.5 Cr'], [700, '7 Cr'], [750, '7.5 Cr'], [800, '8 Cr'], [850, '8.5 Cr'],
     [900, '9 Cr'], [950, '9.5 Cr'], [1000, '10 Cr'], [1500, '15 Cr'], [2000, '20 Cr'],
     [2500, '25+ Cr'],
+  ];
+  const RENT_BUDGET_OPTIONS = [
+    [15000, '15 Thousand'], [20000, '20 Thousand'], [30000, '30 Thousand'],
+    [40000, '40 Thousand'], [50000, '50 Thousand'], [60000, '60 Thousand'],
+    [70000, '70 Thousand'], [80000, '80 Thousand'], [90000, '90 Thousand'],
+    [100000, '1 Lakh'], [150000, '1.5 Lakh'], [200000, '2 Lakh'],
+    [250000, '2.5 Lakh'], [300000, '3 Lakh+'],
+  ];
+  const COMMERCIAL_RENT_BUDGET_OPTIONS = [
+    [30000, '30 Thousand'], [40000, '40 Thousand'], [50000, '50 Thousand'],
+    [60000, '60 Thousand'], [70000, '70 Thousand'], [80000, '80 Thousand'],
+    [90000, '90 Thousand'], [100000, '1 Lakh'], [150000, '1.5 Lakh'],
+    [200000, '2 Lakh'], [300000, '3 Lakh'], [400000, '4 Lakh'],
+    [500000, '5 Lakh+'],
   ];
 
   const DEFAULTS = {
@@ -384,9 +398,11 @@
         send: this.shadow.getElementById('sendBtn'),
       };
       this.sessionId = null;
+      this._lastKnownState = null;
       this._lastMessageDateKey = null;
       this._pendingLocationSectorIds = [];
       this.mode = 'text'; // 'text' | 'options' | 'locked'
+      this._setInputMode({ disabled: true });
       this._bind();
     }
 
@@ -398,7 +414,8 @@
         'PROPERTY_CATEGORY', 'PROPERTY_FOR',
       ]);
       const detailsStates = new Set([
-        'CONSTRUCTION_STATUS', 'BUDGET', 'PROPERTY_SUBCATEGORY', 'PROPERTY_CONFIGURATION',
+        'CONSTRUCTION_STATUS', 'OFFICE_AREA', 'FURNISHING', 'BUDGET',
+        'PROPERTY_SUBCATEGORY', 'PROPERTY_CONFIGURATION',
       ]);
       let activeSection = 'verification';
       if (detailsStates.has(state)) activeSection = 'details';
@@ -609,6 +626,8 @@
         this._opening = true;
         try {
           if (!(await this._resume())) await this._start();
+        } catch (err) {
+          this._showApiRecovery(err.message);
         } finally {
           this._opening = false;
         }
@@ -912,6 +931,7 @@
     _setInputMode({
       placeholder = 'Type here...', type = 'text', disabled = false, hidden = false,
       filter = null, maxLength = null, inputMode = 'text', autocomplete = 'off', showCountry = false,
+      min = null, step = null,
     } = {}) {
       this.el.otpInputs.classList.add('hidden');
       this.el.input.classList.remove('hidden');
@@ -923,18 +943,27 @@
       this.el.input.inputMode = inputMode;
       this.el.input.autocomplete = autocomplete;
       if (maxLength) this.el.input.maxLength = maxLength; else this.el.input.removeAttribute('maxlength');
+      if (min != null) this.el.input.min = String(min); else this.el.input.removeAttribute('min');
+      if (step != null) this.el.input.step = String(step); else this.el.input.removeAttribute('step');
       this.el.input.disabled = disabled;
       this.el.send.disabled = disabled;
       this.el.form.classList.toggle('hidden', hidden);
     }
 
-    _addBudgetForm(session = {}) {
+    _addBudgetForm(session = {}, reply = {}) {
       const form = document.createElement('form');
       form.className = 'budget-form';
+      const isRent = session.propertyFor === 'Rent';
+      const isCommercialRent = isRent && reply.budgetType === 'commercial';
+      const budgetOptions = isCommercialRent
+        ? COMMERCIAL_RENT_BUDGET_OPTIONS
+        : isRent
+          ? RENT_BUDGET_OPTIONS
+          : BUY_BUDGET_OPTIONS.map(([lakh, label]) => [lakh * 100000, label]);
 
       const fields = document.createElement('div');
       fields.className = 'budget-fields';
-      const createBudgetSelect = (name, ariaLabel, placeholder, initialBudget) => {
+      const createBudgetSelect = (name, ariaLabel, placeholder, initialBudget, isMax = false) => {
         const select = document.createElement('select');
         select.name = name;
         select.setAttribute('aria-label', ariaLabel);
@@ -944,26 +973,33 @@
         emptyOption.value = '';
         emptyOption.textContent = placeholder;
         select.appendChild(emptyOption);
-        BUDGET_OPTIONS.forEach(([lakh, label]) => {
+        budgetOptions.forEach(([amount, label], index) => {
           const option = document.createElement('option');
-          option.value = String(lakh);
+          option.value = isRent && isMax && index === budgetOptions.length - 1
+            ? 'unlimited'
+            : String(amount);
           option.textContent = label;
           select.appendChild(option);
         });
 
-        if (initialBudget != null) select.value = String(Number(initialBudget) / 100000);
+        if (initialBudget != null) select.value = String(Number(initialBudget));
+        else if (isRent && isMax && session.minBudget != null) select.value = 'unlimited';
         return select;
       };
 
       const minField = document.createElement('label');
       minField.className = 'budget-field';
-      const minSelect = createBudgetSelect('minBudget', 'Min budget', 'Min', session.minBudget);
-      minField.append('Minimum budget', minSelect);
+      const minSelect = createBudgetSelect(
+        'minBudget', 'Min budget', 'Min', session.minBudget
+      );
+      minField.append(isRent ? 'Minimum monthly rent' : 'Minimum budget', minSelect);
 
       const maxField = document.createElement('label');
       maxField.className = 'budget-field';
-      const maxSelect = createBudgetSelect('maxBudget', 'Max budget', 'Max', session.maxBudget);
-      maxField.append('Maximum budget', maxSelect);
+      const maxSelect = createBudgetSelect(
+        'maxBudget', 'Max budget', 'Max', session.maxBudget, true
+      );
+      maxField.append(isRent ? 'Maximum monthly rent' : 'Maximum budget', maxSelect);
       fields.append(minField, maxField);
 
       const error = document.createElement('div');
@@ -1009,14 +1045,17 @@
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const minBudget = Number(minSelect.value) * 100000;
-        const maxBudget = Number(maxSelect.value) * 100000;
-        if (!Number.isFinite(minBudget) || minBudget <= 0 || !Number.isFinite(maxBudget) || maxBudget <= 0) {
+        const minBudget = Number(minSelect.value);
+        const maxBudget = isRent && maxSelect.value === 'unlimited'
+          ? null
+          : Number(maxSelect.value);
+        if (!Number.isFinite(minBudget) || minBudget <= 0
+          || (maxBudget !== null && (!Number.isFinite(maxBudget) || maxBudget <= 0))) {
           error.textContent = 'Enter positive numbers for both budget amounts.';
           error.hidden = false;
           return;
         }
-        if (maxBudget < minBudget) {
+        if (maxBudget !== null && maxBudget < minBudget) {
           error.textContent = rangeErrorMessage;
           error.hidden = false;
           maxSelect.focus();
@@ -1078,6 +1117,7 @@
 
     async _onSubmit(e) {
       e.preventDefault();
+      if (!this.sessionId) return;
       const isOtp = this._lastKnownState === 'VERIFY_OTP';
       const value = isOtp ? this._otpValue() : this.el.input.value.trim();
       if (!value || this.mode === 'locked') return;
@@ -1150,6 +1190,18 @@
             writeCookie(VERIFIED_COOKIE, verifiedHash);
           }
           await this._handleReply(data);
+        } else if (state === 'OFFICE_AREA') {
+          const squareFeet = Number(value);
+          if (!Number.isFinite(squareFeet) || squareFeet <= 0) {
+            this.el.input.value = value;
+            this._addMessage('Please enter a positive office area in square feet.', 'bot');
+            return;
+          }
+          this._addMessage(`${squareFeet} sq ft`, 'user');
+          await this._handleReply(await this._api(`/chat/session/${this.sessionId}/office-area`, {
+            method: 'POST',
+            body: { squareFeet },
+          }));
         } else if (state === 'LOCATION' || state === 'LOCATION_UNSERVICEABLE') {
           await this._typingDelay(300);
           const data = await this._api(`/chat/session/${this.sessionId}/location`, {
@@ -1197,9 +1249,25 @@
           this._renderOtpActions(data.reply.resendAfterSeconds === undefined ? 30 : data.reply.resendAfterSeconds);
           break;
         }
+        case 'OFFICE_AREA':
+          this._setInputMode({
+            placeholder: 'Enter office area in square feet',
+            type: 'number',
+            inputMode: 'decimal',
+            min: 0.01,
+            step: 'any',
+          });
+          this.el.input.value = data.session.officeAreaSqft == null
+            ? ''
+            : String(data.session.officeAreaSqft);
+          break;
+        case 'FURNISHING':
+          this._setInputMode({ hidden: true });
+          this._addOptions(data.reply.options, (option) => this._selectFurnishing(option), { withBack: true });
+          break;
         case 'BUDGET':
           this._setInputMode({ hidden: true });
-          this._addBudgetForm(data.session);
+          this._addBudgetForm(data.session, data.reply);
           break;
         case 'PROPERTY_CATEGORY':
         case 'PROPERTY_FOR':
@@ -1291,6 +1359,18 @@
         await this._handleReply(await this._api(`/chat/session/${this.sessionId}/construction-status`, {
           method: 'POST',
           body: { constructionStatuses: options.map((option) => option.id) },
+        }));
+      } catch (err) {
+        this._showApiRecovery(err.message);
+      }
+    }
+
+    async _selectFurnishing(option) {
+      try {
+        await this._typingDelay(300);
+        await this._handleReply(await this._api(`/chat/session/${this.sessionId}/furnishing`, {
+          method: 'POST',
+          body: { furnishing: option.id },
         }));
       } catch (err) {
         this._showApiRecovery(err.message);

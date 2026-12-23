@@ -28,7 +28,9 @@ const COLUMN_UPGRADES = [
   ['chatbot_sessions', 'configuration_values', 'ADD COLUMN configuration_values JSON NULL AFTER configuration_ids'],
   ['chatbot_sessions', 'property_for', 'ADD COLUMN property_for VARCHAR(20) NULL AFTER configuration_values'],
   ['chatbot_sessions', 'construction_status', 'ADD COLUMN construction_status TEXT NULL AFTER property_for'],
-  ['chatbot_sessions', 'min_budget', 'ADD COLUMN min_budget DECIMAL(15,2) NULL AFTER construction_status'],
+  ['chatbot_sessions', 'office_area_sqft', 'ADD COLUMN office_area_sqft DECIMAL(12,2) NULL AFTER construction_status'],
+  ['chatbot_sessions', 'furnishing', 'ADD COLUMN furnishing VARCHAR(20) NULL AFTER office_area_sqft'],
+  ['chatbot_sessions', 'min_budget', 'ADD COLUMN min_budget DECIMAL(15,2) NULL AFTER furnishing'],
   ['chatbot_sessions', 'max_budget', 'ADD COLUMN max_budget DECIMAL(15,2) NULL AFTER min_budget'],
 ];
 
@@ -92,13 +94,15 @@ async function applyChatSessionStateUpgrade(conn) {
   if (!rows.length || (
     rows[0].COLUMN_TYPE.includes("'PROPERTY_FOR'")
     && rows[0].COLUMN_TYPE.includes("'CONSTRUCTION_STATUS'")
+    && rows[0].COLUMN_TYPE.includes("'OFFICE_AREA'")
+    && rows[0].COLUMN_TYPE.includes("'FURNISHING'")
     && rows[0].COLUMN_TYPE.includes("'BUDGET'")
   )) return;
-  console.log('  ~ chatbot_sessions.state: adding property preference states');
+  console.log('  ~ chatbot_sessions.state: adding property preference and office workflow states');
   await conn.query(
     `ALTER TABLE chatbot_sessions MODIFY state ENUM(
       'WELCOME','COLLECT_NAME','VERIFY_NAME','COLLECT_MOBILE','SEND_OTP','VERIFY_OTP',
-      'PROPERTY_CATEGORY','PROPERTY_FOR','CONSTRUCTION_STATUS','BUDGET','PROPERTY_SUBCATEGORY','PROPERTY_CONFIGURATION','LOCATION','VALIDATE_LOCATION',
+      'PROPERTY_CATEGORY','PROPERTY_FOR','CONSTRUCTION_STATUS','OFFICE_AREA','FURNISHING','BUDGET','PROPERTY_SUBCATEGORY','PROPERTY_CONFIGURATION','LOCATION','VALIDATE_LOCATION',
       'LOCATION_UNSERVICEABLE','MATCHING_INVENTORY','NO_MATCH','SHOW_RESULTS','AI_SCHEME_QA'
     ) NOT NULL DEFAULT 'WELCOME'`
   );

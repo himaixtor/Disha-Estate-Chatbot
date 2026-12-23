@@ -65,10 +65,16 @@ const chatConstructionStatus = z.object({
   constructionStatus: z.array(z.enum(['Ready to move', 'Under construction'])).min(1).max(2).optional(),
   constructionStatuses: z.array(z.enum(['Ready to move', 'Under construction'])).min(1).max(2).optional(),
 }).refine((body) => body.constructionStatus !== undefined || body.constructionStatuses !== undefined);
+const chatOfficeArea = z.object({
+  squareFeet: z.number().finite().positive(),
+});
+const chatFurnishing = z.object({
+  furnishing: z.enum(['Furnished', 'Unfurnished']),
+});
 const chatBudget = z.object({
   minBudget: z.number().finite().positive(),
-  maxBudget: z.number().finite().positive(),
-}).refine((body) => body.maxBudget >= body.minBudget, {
+  maxBudget: z.number().finite().positive().nullable(),
+}).refine((body) => body.maxBudget === null || body.maxBudget >= body.minBudget, {
   message: 'Maximum budget must be greater than or equal to minimum budget.',
   path: ['maxBudget'],
 });
@@ -134,7 +140,8 @@ module.exports = {
   categoryCreate, categoryUpdate,
   subcategoryCreate, subcategoryUpdate,
   serviceSectorCreate, serviceSectorUpdate,
-  chatName, chatMobile, chatOtp, chatCategory, chatPropertyFor, chatConstructionStatus, chatBudget,
+  chatName, chatMobile, chatOtp, chatCategory, chatPropertyFor, chatConstructionStatus, chatOfficeArea,
+  chatFurnishing, chatBudget,
   chatSubcategory, chatConfiguration, chatLocation,
   licenseCreate, roleCreate, roleUpdate, setUserRole,
 };

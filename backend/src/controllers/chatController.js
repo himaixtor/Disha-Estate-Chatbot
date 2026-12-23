@@ -27,6 +27,8 @@ function serializeSession(session) {
     propertyFor: session.property_for,
     constructionStatus: session.construction_status,
     constructionStatusIds: parseStringArray(session.construction_status),
+    officeAreaSqft: session.office_area_sqft == null ? null : Number(session.office_area_sqft),
+    furnishing: session.furnishing,
     minBudget: session.min_budget == null ? null : Number(session.min_budget),
     maxBudget: session.max_budget == null ? null : Number(session.max_budget),
     serviceSectorId: session.service_sector_id,
@@ -117,6 +119,16 @@ const selectConstructionStatus = asyncHandler(async (req, res) => {
   ok(res, { session: serializeSession(session), reply });
 });
 
+const submitOfficeArea = asyncHandler(async (req, res) => {
+  const { session, reply } = await workflow.submitOfficeArea(req.params.id, req.body.squareFeet);
+  ok(res, { session: serializeSession(session), reply });
+});
+
+const submitFurnishing = asyncHandler(async (req, res) => {
+  const { session, reply } = await workflow.submitFurnishing(req.params.id, req.body.furnishing);
+  ok(res, { session: serializeSession(session), reply });
+});
+
 const submitBudget = asyncHandler(async (req, res) => {
   const { session, reply } = await workflow.submitBudget(req.params.id, req.body.minBudget, req.body.maxBudget);
   ok(res, { session: serializeSession(session), reply });
@@ -147,6 +159,6 @@ const mainMenu = asyncHandler(async (req, res) => {
 
 module.exports = {
   createSession, getSession, reconnectSession, submitName, submitMobile, submitVerifiedMobile, verifyOtp, resendOtp, changeMobile,
-  selectCategory, selectSubcategory, selectPropertyFor, selectConstructionStatus, submitBudget,
+  selectCategory, selectSubcategory, selectPropertyFor, selectConstructionStatus, submitOfficeArea, submitFurnishing, submitBudget,
   selectConfiguration, submitLocation, goBack, mainMenu,
 };

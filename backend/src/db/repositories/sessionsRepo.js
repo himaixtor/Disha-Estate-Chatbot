@@ -26,6 +26,7 @@ async function updateFields(sessionId, fields) {
     configurationIds: 'configuration_ids', configurationValues: 'configuration_values',
     constructionStatusIds: 'construction_status',
     propertyFor: 'property_for', constructionStatus: 'construction_status',
+    officeAreaSqft: 'office_area_sqft', furnishing: 'furnishing',
     minBudget: 'min_budget', maxBudget: 'max_budget',
     state: 'state', leadGenerated: 'lead_generated', leadStatus: 'lead_status', isFocus: 'is_focus',
     reviewRating: 'review_rating', userUid: 'user_uid', conversationTitle: 'conversation_title',

@@ -21,7 +21,8 @@ function formatPropertyPrice(amount) {
 }
 
 function buildResultParams({
-  category, propertyCategory, configuration, location, propertyFor, constructionStatus, minBudget, maxBudget,
+  category, propertyCategory, configuration, location, propertyFor, constructionStatus,
+  officeAreaSqft, furnishing, minBudget, maxBudget,
 }) {
   const propertyTypes = uniqueValues(category)
     .map((value) => value.toLowerCase())
@@ -44,6 +45,8 @@ function buildResultParams({
       .map((value) => value.toLowerCase().replace(/\s+/g, '_'))
       .join(','));
   }
+  if (officeAreaSqft != null) params.set('office_area_sqft', officeAreaSqft);
+  if (furnishing) params.set('furnishing', furnishing.toLowerCase());
   if (minBudget != null) params.set('min_price', formatPropertyPrice(minBudget));
   if (maxBudget != null) params.set('max_price', formatPropertyPrice(maxBudget));
   return params;

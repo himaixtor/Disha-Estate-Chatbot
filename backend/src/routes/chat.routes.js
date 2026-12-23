@@ -18,6 +18,8 @@ router.post('/session/:id/mobile/change', ctrl.changeMobile);
 router.post('/session/:id/category', validateBody(schemas.chatCategory), ctrl.selectCategory);
 router.post('/session/:id/property-for', validateBody(schemas.chatPropertyFor), ctrl.selectPropertyFor);
 router.post('/session/:id/construction-status', validateBody(schemas.chatConstructionStatus), ctrl.selectConstructionStatus);
+router.post('/session/:id/office-area', validateBody(schemas.chatOfficeArea), ctrl.submitOfficeArea);
+router.post('/session/:id/furnishing', validateBody(schemas.chatFurnishing), ctrl.submitFurnishing);
 router.post('/session/:id/budget', validateBody(schemas.chatBudget), ctrl.submitBudget);
 router.post('/session/:id/subcategory', validateBody(schemas.chatSubcategory), ctrl.selectSubcategory);
 router.post('/session/:id/configuration', validateBody(schemas.chatConfiguration), ctrl.selectConfiguration);

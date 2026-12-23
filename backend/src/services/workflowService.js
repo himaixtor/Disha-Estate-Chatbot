@@ -25,6 +25,8 @@ const STATES = Object.freeze({
   PROPERTY_CATEGORY: 'PROPERTY_CATEGORY',
   PROPERTY_FOR: 'PROPERTY_FOR',
   CONSTRUCTION_STATUS: 'CONSTRUCTION_STATUS',
+  OFFICE_AREA: 'OFFICE_AREA',
+  FURNISHING: 'FURNISHING',
   BUDGET: 'BUDGET',
   PROPERTY_SUBCATEGORY: 'PROPERTY_SUBCATEGORY',
   PROPERTY_CONFIGURATION: 'PROPERTY_CONFIGURATION',
@@ -47,6 +49,8 @@ const BACK_MAP = {
   [STATES.PROPERTY_SUBCATEGORY]: STATES.PROPERTY_FOR,
   [STATES.PROPERTY_CONFIGURATION]: STATES.PROPERTY_SUBCATEGORY,
   [STATES.CONSTRUCTION_STATUS]: STATES.PROPERTY_CONFIGURATION,
+  [STATES.OFFICE_AREA]: STATES.PROPERTY_SUBCATEGORY,
+  [STATES.FURNISHING]: STATES.OFFICE_AREA,
   [STATES.BUDGET]: STATES.CONSTRUCTION_STATUS,
   [STATES.LOCATION]: STATES.BUDGET,
   [STATES.LOCATION_UNSERVICEABLE]: STATES.LOCATION,
@@ -61,6 +65,12 @@ const CONSTRUCTION_STATUS_OPTIONS = [
   { id: 'Ready to move', label: 'Ready to move' },
   { id: 'Under construction', label: 'Under construction' },
 ];
+const FURNISHING_OPTIONS = [
+  { id: 'Furnished', label: 'Furnished' },
+  { id: 'Unfurnished', label: 'Unfurnished' },
+];
+const OFFICE_AREA_PROMPT = 'How many square feet of office space are you looking for?';
+const BUDGET_PROMPT = 'What is your budget range in Indian rupees?';
 
 function assertState(session, ...allowed) {
   if (!allowed.includes(session.state)) {
@@ -120,6 +130,17 @@ function needsResidentialFilters(categories) {
   });
 }
 
+async function isCommercialSession(session) {
+  const categoryIds = selectedIds(session.category_ids, session.category_id);
+  const categories = await Promise.all(categoryIds.map((id) => categoriesRepo.findById(id)));
+  return categories.some((category) => [category?.cms_slug, category?.name]
+    .some((value) => String(value || '').trim().toLowerCase() === 'commercial'))
+}
+
+async function rentBudgetType(session) {
+  return (await isCommercialSession(session)) ? 'commercial' : 'residential';
+}
+
 async function subcategoryPrompt(categoryIds) {
   const categories = await Promise.all(categoryIds.map((id) => categoriesRepo.findById(id)));
   const subcategories = (await Promise.all(categoryIds.map((id) => subcategoriesRepo.listActiveLeafOptionsByCategory(id))))
@@ -155,6 +176,41 @@ function configurationOptions(configurations, categoryIds) {
 
 async function getConfigurationOptions(categoryIds) {
   return configurationOptions(await getCmsPropertyConfigurations(), categoryIds);
+}
+
+async function promptAfterConfiguration(sessionId, propertyFor) {
+  const isRent = propertyFor === 'Rent';
+  const state = isRent ? STATES.BUDGET : STATES.CONSTRUCTION_STATUS;
+  await sessionsRepo.updateFields(sessionId, {
+    state,
+    ...(isRent ? { constructionStatusIds: [] } : {}),
+  });
+  const session = await reload(sessionId);
+  const budgetType = isRent ? await rentBudgetType(session) : null;
+  const text = isRent
+    ? budgetType === 'commercial' ? BUDGET_PROMPT : 'What is your monthly rent budget range?'
+    : 'What is the construction status you prefer?';
+  await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
+  return {
+    session,
+    reply: {
+      text,
+      options: isRent ? null : CONSTRUCTION_STATUS_OPTIONS,
+      ...(isRent ? { budgetType } : {}),
+    },
+  };
+}
+
+async function promptAfterCommercialPropertyOption(sessionId, propertyFor) {
+  const isRent = propertyFor === 'Rent';
+  const state = isRent ? STATES.OFFICE_AREA : STATES.CONSTRUCTION_STATUS;
+  const text = isRent ? OFFICE_AREA_PROMPT : 'What is the construction status you prefer?';
+  await sessionsRepo.updateFields(sessionId, { state });
+  await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
+  return {
+    session: await reload(sessionId),
+    reply: { text, options: isRent ? null : CONSTRUCTION_STATUS_OPTIONS },
+  };
 }
 
 // Extra data the widget needs while waiting for an OTP.
@@ -220,12 +276,18 @@ async function currentPrompt(session) {
     case STATES.PROPERTY_CATEGORY:
     case STATES.PROPERTY_FOR:
     case STATES.CONSTRUCTION_STATUS:
+    case STATES.OFFICE_AREA:
+    case STATES.FURNISHING:
     case STATES.BUDGET:
     case STATES.PROPERTY_SUBCATEGORY:
     case STATES.PROPERTY_CONFIGURATION:
     case STATES.LOCATION: {
       const { reply } = await reenterState(session.session_id, session.state);
-      return { ...none, options: reply.options };
+      return {
+        ...none,
+        options: reply.options,
+        ...(reply.budgetType ? { budgetType: reply.budgetType } : {}),
+      };
     }
     case STATES.LOCATION_UNSERVICEABLE:
       return { ...none, options: [{ id: 'retry', label: 'Try another area' }] };
@@ -247,6 +309,8 @@ async function currentPrompt(session) {
           location: sectors.map((sector) => sector.slug),
           propertyFor: session.property_for,
           constructionStatus: selectedStrings(session.construction_status),
+          officeAreaSqft: session.office_area_sqft,
+          furnishing: session.furnishing,
           minBudget: session.min_budget,
           maxBudget: session.max_budget,
         })
@@ -449,6 +513,7 @@ async function selectCategory(sessionId, rawCategoryIds) {
     categoryId: categoryIds[0], categoryIds, subcategoryId: null, subcategoryIds: [],
     configurationIds: [], configurationValues: [], state: STATES.PROPERTY_SUBCATEGORY,
     propertyFor: null, constructionStatusIds: [],
+    officeAreaSqft: null, furnishing: null,
     minBudget: null, maxBudget: null,
   });
 
@@ -472,31 +537,37 @@ async function selectPropertyFor(sessionId, propertyFor) {
 
   await messagesRepo.add({ sessionId, responseType: 'user', messageText: propertyFor });
   const categoryIds = selectedIds(session.category_ids, session.category_id);
+  const isCommercial = await isCommercialSession(session);
   const prompt = await subcategoryPrompt(categoryIds);
+  let options = prompt.options;
   if (prompt.options.length) {
-    await sessionsRepo.updateFields(sessionId, { propertyFor, state: STATES.PROPERTY_SUBCATEGORY });
-  } else {
-    const options = await getConfigurationOptions(categoryIds);
     await sessionsRepo.updateFields(sessionId, {
-      propertyFor,
-      state: options.length ? STATES.PROPERTY_CONFIGURATION : STATES.CONSTRUCTION_STATUS,
+      propertyFor, constructionStatusIds: [], officeAreaSqft: null, furnishing: null,
+      state: STATES.PROPERTY_SUBCATEGORY,
+    });
+  } else if (isCommercial) {
+    await sessionsRepo.updateFields(sessionId, {
+      propertyFor, constructionStatusIds: [], officeAreaSqft: null, furnishing: null,
+    });
+    return promptAfterCommercialPropertyOption(sessionId, propertyFor);
+  } else {
+    options = await getConfigurationOptions(categoryIds);
+    if (!options.length) {
+      await sessionsRepo.updateFields(sessionId, {
+        propertyFor, constructionStatusIds: [], officeAreaSqft: null, furnishing: null,
+      });
+      return promptAfterConfiguration(sessionId, propertyFor);
+    }
+    await sessionsRepo.updateFields(sessionId, {
+      propertyFor, constructionStatusIds: [], officeAreaSqft: null, furnishing: null,
+      state: STATES.PROPERTY_CONFIGURATION,
     });
   }
-  const options = prompt.options.length
-    ? prompt.options
-    : await getConfigurationOptions(categoryIds);
-  const text = prompt.options.length
-    ? prompt.text
-    : options.length
-      ? 'Please select your property configuration:'
-      : 'What is the construction status you prefer?';
+  const text = prompt.options.length ? prompt.text : 'Please select your property configuration:';
   await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
   return {
     session: await reload(sessionId),
-    reply: {
-      text,
-      options: prompt.options.length ? options : (options.length ? options : CONSTRUCTION_STATUS_OPTIONS),
-    },
+    reply: { text, options },
   };
 }
 
@@ -511,10 +582,60 @@ async function selectConstructionStatus(sessionId, rawConstructionStatuses) {
   }
 
   await messagesRepo.add({ sessionId, responseType: 'user', messageText: statuses.join(', ') });
-  const text = 'What is your budget range in Indian rupees?';
-  await sessionsRepo.updateFields(sessionId, { constructionStatusIds: statuses, state: STATES.BUDGET });
+  const isCommercial = await isCommercialSession(session);
+  const nextState = isCommercial ? STATES.OFFICE_AREA : STATES.BUDGET;
+  const text = isCommercial ? OFFICE_AREA_PROMPT : BUDGET_PROMPT;
+  await sessionsRepo.updateFields(sessionId, { constructionStatusIds: statuses, state: nextState });
   await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
-  return { session: await reload(sessionId), reply: { text, options: null } };
+  return {
+    session: await reload(sessionId),
+    reply: { text, options: null },
+  };
+}
+
+async function submitOfficeArea(sessionId, squareFeet) {
+  const session = await sessionsRepo.findById(sessionId);
+  if (!session) throw new ApiError(404, 'SESSION_NOT_FOUND', 'This chat session no longer exists.');
+  assertState(session, STATES.OFFICE_AREA);
+  assertVerified(session);
+  if (!(await isCommercialSession(session))) {
+    throw new ApiError(409, 'INVALID_STATE', 'Office area is only collected for commercial properties.');
+  }
+  if (!Number.isFinite(squareFeet) || squareFeet <= 0) {
+    throw new ApiError(400, 'INVALID_OFFICE_AREA', 'Please enter a positive office area in square feet.');
+  }
+
+  await messagesRepo.add({ sessionId, responseType: 'user', messageText: `${squareFeet} sq ft` });
+  const isRent = session.property_for === 'Rent';
+  const state = isRent ? STATES.FURNISHING : STATES.BUDGET;
+  const text = isRent
+    ? 'Would you prefer a furnished or unfurnished office?'
+    : BUDGET_PROMPT;
+  await sessionsRepo.updateFields(sessionId, { officeAreaSqft: squareFeet, state });
+  await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
+  return {
+    session: await reload(sessionId),
+    reply: { text, options: isRent ? FURNISHING_OPTIONS : null },
+  };
+}
+
+async function submitFurnishing(sessionId, furnishing) {
+  const session = await sessionsRepo.findById(sessionId);
+  if (!session) throw new ApiError(404, 'SESSION_NOT_FOUND', 'This chat session no longer exists.');
+  assertState(session, STATES.FURNISHING);
+  assertVerified(session);
+  if (session.property_for !== 'Rent'
+    || !FURNISHING_OPTIONS.some((option) => option.id === furnishing)) {
+    throw new ApiError(400, 'INVALID_FURNISHING', 'Please select furnished or unfurnished.');
+  }
+
+  await messagesRepo.add({ sessionId, responseType: 'user', messageText: furnishing });
+  await sessionsRepo.updateFields(sessionId, { furnishing, state: STATES.BUDGET });
+  await messagesRepo.add({ sessionId, responseType: 'bot', messageText: BUDGET_PROMPT });
+  return {
+    session: await reload(sessionId),
+    reply: { text: BUDGET_PROMPT, options: null, budgetType: 'commercial' },
+  };
 }
 
 async function submitBudget(sessionId, minBudget, maxBudget) {
@@ -522,14 +643,19 @@ async function submitBudget(sessionId, minBudget, maxBudget) {
   if (!session) throw new ApiError(404, 'SESSION_NOT_FOUND', 'This chat session no longer exists.');
   assertState(session, STATES.BUDGET);
   assertVerified(session);
-  if (!Number.isFinite(minBudget) || minBudget <= 0 || !Number.isFinite(maxBudget) || maxBudget <= 0) {
+  const hasMaxBudget = maxBudget != null;
+  if (!Number.isFinite(minBudget) || minBudget <= 0
+    || (hasMaxBudget && (!Number.isFinite(maxBudget) || maxBudget <= 0))) {
     throw new ApiError(400, 'INVALID_BUDGET', 'Please enter positive numbers for both budget amounts.');
   }
-  if (maxBudget < minBudget) {
+  if (!hasMaxBudget && session.property_for !== 'Rent') {
+    throw new ApiError(400, 'INVALID_BUDGET', 'Please enter a maximum budget.');
+  }
+  if (hasMaxBudget && maxBudget < minBudget) {
     throw new ApiError(400, 'INVALID_BUDGET_RANGE', 'Maximum budget must be greater than or equal to minimum budget.');
   }
 
-  const budgetText = `₹${minBudget} - ₹${maxBudget}`;
+  const budgetText = hasMaxBudget ? `₹${minBudget} - ₹${maxBudget}` : `₹${minBudget}+`;
   await messagesRepo.add({ sessionId, responseType: 'user', messageText: budgetText });
   await sessionsRepo.updateFields(sessionId, {
     minBudget, maxBudget, state: STATES.LOCATION,
@@ -559,18 +685,24 @@ async function selectSubcategory(sessionId, rawSubcategoryIds) {
   await messagesRepo.add({ sessionId, responseType: 'user', messageText: subcategories.map((subcategory) => subcategory.name).join(', ') });
   await sessionsRepo.updateFields(sessionId, {
     subcategoryId: subcategoryIds[0], subcategoryIds, configurationIds: [], configurationValues: [],
+    officeAreaSqft: null, furnishing: null,
   });
 
+  if (await isCommercialSession(session)) {
+    return promptAfterCommercialPropertyOption(sessionId, session.property_for);
+  }
+
   const options = await getConfigurationOptions(categoryIds);
-  const state = options.length ? STATES.PROPERTY_CONFIGURATION : STATES.CONSTRUCTION_STATUS;
-  await sessionsRepo.updateFields(sessionId, { state });
-  const text = options.length
-    ? 'Please select your property configuration:'
-    : 'What is the construction status you prefer?';
+  if (options.length) {
+    await sessionsRepo.updateFields(sessionId, { state: STATES.PROPERTY_CONFIGURATION });
+  } else {
+    return promptAfterConfiguration(sessionId, session.property_for);
+  }
+  const text = 'Please select your property configuration:';
   await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
   return {
     session: await reload(sessionId),
-    reply: { text, options: options.length ? options : CONSTRUCTION_STATUS_OPTIONS },
+    reply: { text, options },
   };
 }
 
@@ -593,18 +725,8 @@ async function selectConfiguration(sessionId, rawConfigurationIds) {
 
   const configurationValues = selectedOptions.map((option) => option.label);
   await messagesRepo.add({ sessionId, responseType: 'user', messageText: configurationValues.join(', ') });
-  await sessionsRepo.updateFields(sessionId, {
-    configurationIds: selectedConfigurationIds,
-    configurationValues,
-    state: STATES.CONSTRUCTION_STATUS,
-  });
-
-  const text = 'What is the construction status you prefer?';
-  await messagesRepo.add({ sessionId, responseType: 'bot', messageText: text });
-  return {
-    session: await reload(sessionId),
-    reply: { text, options: CONSTRUCTION_STATUS_OPTIONS },
-  };
+  await sessionsRepo.updateFields(sessionId, { configurationIds: selectedConfigurationIds, configurationValues });
+  return promptAfterConfiguration(sessionId, session.property_for);
 }
 
 async function locationOptions() {
@@ -685,6 +807,8 @@ async function matchInventory(sessionId) {
     location: selectedSectors.map((sector) => sector.slug),
     propertyFor: session.property_for,
     constructionStatus: selectedStrings(session.construction_status),
+    officeAreaSqft: session.office_area_sqft,
+    furnishing: session.furnishing,
     minBudget: session.min_budget,
     maxBudget: session.max_budget,
   });
@@ -719,10 +843,36 @@ async function goBack(sessionId) {
     previous = STATES.PROPERTY_FOR;
   }
   if (session.state === STATES.CONSTRUCTION_STATUS) {
-    const categoryIds = selectedIds(session.category_ids, session.category_id);
-    previous = (await getConfigurationOptions(categoryIds)).length
-      ? STATES.PROPERTY_CONFIGURATION
+    if (await isCommercialSession(session)) {
+      previous = STATES.PROPERTY_SUBCATEGORY;
+    } else {
+      const categoryIds = selectedIds(session.category_ids, session.category_id);
+      previous = (await getConfigurationOptions(categoryIds)).length
+        ? STATES.PROPERTY_CONFIGURATION
+        : STATES.PROPERTY_SUBCATEGORY;
+    }
+  }
+  if (session.state === STATES.OFFICE_AREA) {
+    previous = session.property_for === 'Buy'
+      ? STATES.CONSTRUCTION_STATUS
       : STATES.PROPERTY_SUBCATEGORY;
+  }
+  if (session.state === STATES.FURNISHING) {
+    previous = STATES.OFFICE_AREA;
+  }
+  if (session.state === STATES.BUDGET) {
+    if (await isCommercialSession(session)) {
+      previous = session.property_for === 'Rent' ? STATES.FURNISHING : STATES.OFFICE_AREA;
+    } else if (session.property_for === 'Rent') {
+      const categoryIds = selectedIds(session.category_ids, session.category_id);
+      if ((await getConfigurationOptions(categoryIds)).length) {
+        previous = STATES.PROPERTY_CONFIGURATION;
+      } else {
+        previous = (await subcategoryPrompt(categoryIds)).options.length
+          ? STATES.PROPERTY_SUBCATEGORY
+          : STATES.PROPERTY_FOR;
+      }
+    }
   }
   if (session.state === STATES.LOCATION) {
     previous = STATES.BUDGET;
@@ -734,7 +884,9 @@ async function goBack(sessionId) {
 
   await sessionsRepo.updateFields(sessionId, { state: previous });
   if (previous === STATES.PROPERTY_SUBCATEGORY) {
-    await sessionsRepo.updateFields(sessionId, { configurationIds: [], configurationValues: [] });
+    await sessionsRepo.updateFields(sessionId, {
+      configurationIds: [], configurationValues: [], officeAreaSqft: null, furnishing: null,
+    });
   }
   return reenterState(sessionId, previous);
 }
@@ -754,8 +906,25 @@ async function reenterState(sessionId, state) {
       return { session, reply: { text: 'Are you looking to rent or buy?', options: PROPERTY_FOR_OPTIONS } };
     case STATES.CONSTRUCTION_STATUS:
       return { session, reply: { text: 'What is the construction status you prefer?', options: CONSTRUCTION_STATUS_OPTIONS } };
-    case STATES.BUDGET:
-      return { session, reply: { text: 'What is your budget range in Indian rupees?', options: null } };
+    case STATES.OFFICE_AREA:
+      return { session, reply: { text: OFFICE_AREA_PROMPT, options: null } };
+    case STATES.FURNISHING:
+      return { session, reply: { text: 'Would you prefer a furnished or unfurnished office?', options: FURNISHING_OPTIONS } };
+    case STATES.BUDGET: {
+      const isCommercial = session.property_for === 'Rent' && await isCommercialSession(session);
+      return {
+        session,
+        reply: {
+          text: session.property_for === 'Rent' && !isCommercial
+            ? 'What is your monthly rent budget range?'
+            : BUDGET_PROMPT,
+          options: null,
+          ...(session.property_for === 'Rent'
+            ? { budgetType: isCommercial ? 'commercial' : 'residential' }
+            : {}),
+        },
+      };
+    }
     case STATES.PROPERTY_SUBCATEGORY: {
       const categoryIds = selectedIds(session.category_ids, session.category_id);
       return { session, reply: await subcategoryPrompt(categoryIds) };
@@ -793,6 +962,7 @@ async function mainMenu(sessionId) {
     categoryId: null, categoryIds: [], subcategoryId: null, subcategoryIds: [],
     configurationIds: [], configurationValues: [],
     propertyFor: null, constructionStatusIds: [],
+    officeAreaSqft: null, furnishing: null,
     minBudget: null, maxBudget: null,
     serviceSectorId: null, serviceSectorIds: [], state: STATES.PROPERTY_CATEGORY,
   });
@@ -815,6 +985,8 @@ module.exports = {
   selectCategory,
   selectPropertyFor,
   selectConstructionStatus,
+  submitOfficeArea,
+  submitFurnishing,
   submitBudget,
   selectSubcategory,
   selectConfiguration,
